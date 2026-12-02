@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>네팔 뎅기열 지역별 예측 시연</title>
+<style>
+  :root { --blue:#3461b0; --blue-soft:#e3eaf6; --ink:#222; --muted:#666; --line:#ddd; --bg:#f5f5f5; --hit:#2e7d4f; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--blue); color:#fff; padding:20px 32px; }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:6px 0 0; font-size:14px; opacity:.9; }
+  main { max-width:1200px; margin:0 auto; padding:24px 32px 48px; }
+  .months { display:flex; gap:8px; margin-bottom:20px; }
+  .months button { border:1px solid var(--blue); background:#fff; color:var(--blue); padding:8px 18px; border-radius:999px; font-size:15px; cursor:pointer; }
+  .months button[aria-pressed="true"] { background:var(--blue); color:#fff; }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:20px; }
+  .kpi { background:#fff; border-radius:12px; padding:16px; }
+  .kpi .label { font-size:13px; color:var(--muted); }
+  .kpi .value { font-size:28px; font-weight:700; color:var(--blue); margin-top:4px; }
+  .kpi .note { font-size:12px; color:var(--muted); }
+  .grid { display:grid; grid-template-columns: 360px 1fr; gap:16px; }
+  section { background:#fff; border-radius:12px; padding:18px; }
+  h2 { font-size:16px; margin:0 0 12px; color:var(--blue); }
+  .top5 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .top5 h3 { font-size:13px; margin:0 0 6px; color:var(--muted); font-weight:600; }
+  .top5 ol { margin:0; padding-left:20px; font-size:14px; line-height:1.9; }
+  .top5 li.hit { color:var(--hit); font-weight:600; }
+  .legend { font-size:12px; color:var(--muted); margin-top:10px; }
+  .legend b { color:var(--hit); }
+  .table-wrap { max-height:620px; overflow:auto; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { position:sticky; top:0; background:#fff; text-align:left; font-size:12px; color:var(--muted); font-weight:600; border-bottom:1px solid var(--line); padding:6px 8px; }
+  td { border-bottom:1px solid #f0f0f0; padding:6px 8px; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  tr.top td { background:var(--blue-soft); }
+  .bar { position:relative; height:14px; background:#f0f0f0; border-radius:3px; min-width:120px; }
+  .bar .pred { position:absolute; left:0; top:0; bottom:0; background:var(--blue); border-radius:3px; }
+  .bar .act { position:absolute; top:-3px; bottom:-3px; width:2px; background:#e07a1f; }
+  .limits { margin-top:16px; font-size:13px; color:#444; line-height:1.7; }
+  .limits ul { margin:6px 0 0; padding-left:18px; }
+  .map-section { margin-bottom:16px; }
+  #map { width:100%; height:auto; display:block; }
+  #map path { stroke:#fff; stroke-width:0.6; }
+  #map path.top { stroke:#d9480f; stroke-width:2.2; }
+  #map path:hover { stroke:#222; stroke-width:1.5; }
+  .map-legend { display:flex; flex-wrap:wrap; gap:12px; align-items:center; font-size:12px; color:var(--muted); margin-top:8px; }
+  .map-legend span { display:inline-flex; align-items:center; gap:4px; }
+  .map-legend i { width:14px; height:14px; border-radius:2px; display:inline-block; }
+  .map-legend i.top { background:#fff; border:2px solid #d9480f; }
+  .error { background:#fde8e8; color:#a12; padding:12px; border-radius:8px; }
+  @media (max-width:900px) { .grid { grid-template-columns:1fr; } .kpis { grid-template-columns:repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>네팔 뎅기열 지역별 예측 시연</h1>
+  <p>과거 자료 기반 예측 시연 · 2025년 8~11월 · 단위: 뎅기열 신고 건수</p>
+</header>
+<main>
+  <div class="months" id="months" role="group" aria-label="월 선택"></div>
+  <div class="kpis">
+    <div class="kpi"><div class="label">이번 달 평균 절대 오차</div><div class="value" id="k-mae">-</div><div class="note">77개 지역 평균, 건</div></div>
+    <div class="kpi"><div class="label">이번 달 상위 5곳 적중</div><div class="value" id="k-hit">-</div><div class="note">예측 상위 5곳 중 실제 상위 5곳</div></div>
+    <div class="kpi"><div class="label">4개월 평균 절대 오차</div><div class="value" id="k-mae-all">-</div><div class="note">308행 전체, 건</div></div>
+    <div class="kpi"><div class="label">4개월 상위 5곳 적중</div><div class="value" id="k-hit-all">-</div><div class="note">월별 5자리 × 4개월</div></div>
+  </div>
+  <section class="map-section">
+    <h2>지역별 예상 건수 지도</h2>
+    <svg id="map" role="img" aria-label="네팔 77개 지역의 예상 신고 건수 지도"></svg>
+    <div class="map-legend" id="map-legend"></div>
+  </section>
+  <div class="grid">
+    <section>
+      <h2>상위 5곳 비교</h2>
+      <div class="top5">
+        <div><h3>예측 상위 5</h3><ol id="pred5"></ol></div>
+        <div><h3>실제 상위 5</h3><ol id="act5"></ol></div>
+      </div>
+      <p class="legend"><b>초록색</b>은 예측과 실제 상위 5곳에 모두 든 지역입니다.</p>
+    </section>
+    <section>
+      <h2>지역별 예상 건수와 실제 건수</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>예측 순위</th><th>지역</th><th>주</th><th>예상 건수</th><th>실제 건수</th><th>실제 순위</th><th>예상(파랑)·실제(주황)</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+  <div class="limits">
+    <b>해석할 때 주의할 점</b>
+    <ul>
+      <li>예상 건수는 지역별 직전 달 신고 건수에 전국 공통 계절 배율(0.75~1.35)을 곱한 값입니다. 같은 달에는 모든 지역에 같은 배율을 쓰므로 예측 순위는 전월 신고 건수 순위와 같습니다.</li>
+      <li>인구 대비 발생률은 반영하지 않았습니다. 인구가 많은 지역일수록 건수 순위가 높게 나올 수 있습니다.</li>
+      <li>성능 수치는 프로젝트에서 이미 살펴본 과거 구간의 결과이며, 예측 시점에 직전 달 신고 건수를 쓸 수 있다고 가정했습니다.</li>
+      <li>출처: 네팔 역학·질병관리국(EDCD) 지역별 월간 뎅기열 신고 자료. 지도 경계: mesaugat/geoJSON-Nepal (MIT), 약 1km 정밀도로 단순화.</li>
+    </ul>
+  </div>
+</main>
+<script>
+const CSV_PATH = './data/nepal_dengue_dashboard_predictions.csv';
+const GEO_PATH = './data/nepal_districts.geojson';
+// fixed bins so colours mean the same count in every month
+const BINS = [0, 5, 10, 20, 50, 100];
+const COLORS = ['#eef2f9', '#c9d7ee', '#9db6df', '#6b90cb', '#3f6bb5', '#1f4689'];
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const binOf = v => BINS.filter(b => v >= b).length - 1;
+const keyOf = (province, district) => `${province}|${district}`;
+
+function drawMap(geo) {
+  // equirectangular with cos(lat) correction; fine for a country Nepal's size
+  const k = Math.cos(28.3 * Math.PI / 180);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const f of geo.features) for (const poly of f.geometry.coordinates) for (const [x, y] of poly[0]) {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  const W = 1000, s = W / ((x1 - x0) * k), H = Math.ceil((y1 - y0) * s);
+  const svg = document.getElementById('map');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const paths = new Map();
+  for (const f of geo.features) {
+    const d = f.geometry.coordinates.flatMap(poly => poly.map(ring =>
+      'M' + ring.map(([x, y]) => `${((x - x0) * k * s).toFixed(1)},${((y1 - y) * s).toFixed(1)}`).join('L') + 'Z')).join('');
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', d);
+    p.append(document.createElementNS(SVG_NS, 'title'));
+    svg.append(p);
+    paths.set(keyOf(f.properties.province, f.properties.district), p);
+  }
+  const legend = document.getElementById('map-legend');
+  legend.append('예상 건수:');
+  BINS.forEach((b, i) => {
+    const span = document.createElement('span');
+    const sw = document.createElement('i');
+    sw.style.background = COLORS[i];
+    span.append(sw, i === BINS.length - 1 ? `${b}+` : `${b}~${BINS[i + 1] - 1}`);
+    legend.append(span);
+  });
+  const top = document.createElement('span');
+  const tsw = document.createElement('i');
+  tsw.className = 'top';
+  top.append(tsw, '예측 상위 5곳');
+  legend.append(top);
+  return paths;
+}
+
+function colorMap(paths, rows) {
+  for (const r of rows) {
+    const p = paths.get(keyOf(r.province, r.district));
+    if (!p) continue;
+    p.setAttribute('fill', COLORS[binOf(r.predicted_cases)]);
+    p.classList.toggle('top', r.predicted_rank <= 5);
+    p.firstChild.textContent = `${r.district} (${r.province})\n예상 ${fmt(r.predicted_cases)}건 · 예측 ${r.predicted_rank}위\n실제 ${fmt(r.actual_cases)}건 · 실제 ${r.actual_rank}위`;
+  }
+  // draw top-5 outlines last so neighbours do not cover them
+  for (const p of paths.values()) if (p.classList.contains('top')) p.parentNode.append(p);
+}
+
+let mapPaths = null;
+const fmt = n => Math.round(n).toLocaleString('ko-KR');
+const monthLabel = p => `${Number(p.slice(5))}월`;
+
+function parseCsv(text) {
+  // shortcut: plain split, the file has no quoted fields; switch to a CSV parser if names gain commas
+  const [head, ...lines] = text.trim().split(/\r?\n/);
+  const cols = head.split(',');
+  return lines.map(line => {
+    const v = line.split(',');
+    const o = Object.fromEntries(cols.map((c, i) => [c, v[i]]));
+    for (const k of ['predicted_cases', 'predicted_rank', 'actual_cases', 'actual_rank']) o[k] = Number(o[k]);
+    return o;
+  });
+}
+
+const mae = rows => rows.reduce((s, r) => s + Math.abs(r.predicted_cases - r.actual_cases), 0) / rows.length;
+function hits(rows) {
+  const act = new Set(rows.filter(r => r.actual_rank <= 5).map(r => r.district));
+  return rows.filter(r => r.predicted_rank <= 5 && act.has(r.district)).length;
+}
+
+function cell(tr, text, cls) {
+  const td = tr.insertCell();
+  td.textContent = text;
+  if (cls) td.className = cls;
+  return td;
+}
+
+function fillTop5(id, rows, rankKey, valueKey, otherSet) {
+  const ol = document.getElementById(id);
+  ol.replaceChildren();
+  rows.filter(r => r[rankKey] <= 5).sort((a, b) => a[rankKey] - b[rankKey]).forEach(r => {
+    const li = document.createElement('li');
+    li.textContent = `${r.district} (${fmt(r[valueKey])}건)`;
+    if (otherSet.has(r.district)) li.className = 'hit';
+    ol.append(li);
+  });
+}
+
+function render(all, period) {
+  const rows = all.filter(r => r.period === period);
+  document.querySelectorAll('#months button').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === period));
+  document.getElementById('k-mae').textContent = mae(rows).toFixed(2);
+  document.getElementById('k-hit').textContent = `${hits(rows)} / 5`;
+  if (mapPaths) colorMap(mapPaths, rows);
+
+  const predSet = new Set(rows.filter(r => r.predicted_rank <= 5).map(r => r.district));
+  const actSet = new Set(rows.filter(r => r.actual_rank <= 5).map(r => r.district));
+  fillTop5('pred5', rows, 'predicted_rank', 'predicted_cases', actSet);
+  fillTop5('act5', rows, 'actual_rank', 'actual_cases', predSet);
+
+  const max = Math.max(...rows.map(r => Math.max(r.predicted_cases, r.actual_cases)));
+  const tbody = document.getElementById('rows');
+  tbody.replaceChildren();
+  rows.sort((a, b) => a.predicted_rank - b.predicted_rank).forEach(r => {
+    const tr = tbody.insertRow();
+    if (r.predicted_rank <= 5) tr.className = 'top';
+    cell(tr, r.predicted_rank, 'num');
+    cell(tr, r.district);
+    cell(tr, r.province);
+    cell(tr, fmt(r.predicted_cases), 'num');
+    cell(tr, fmt(r.actual_cases), 'num');
+    cell(tr, r.actual_rank, 'num');
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    bar.title = `예상 ${fmt(r.predicted_cases)}건 · 실제 ${fmt(r.actual_cases)}건`;
+    const pred = document.createElement('div');
+    pred.className = 'pred';
+    pred.style.width = `${(r.predicted_cases / max) * 100}%`;
+    const act = document.createElement('div');
+    act.className = 'act';
+    act.style.left = `calc(${(r.actual_cases / max) * 100}% - 1px)`;
+    bar.append(pred, act);
+    tr.insertCell().append(bar);
+  });
+}
+
+const load = (path, label, as) => fetch(path).then(res => {
+  if (!res.ok) throw new Error(`${label} 불러오기에 실패했습니다 (${res.status})`);
+  return res[as]();
+});
+
+Promise.all([load(CSV_PATH, 'CSV', 'text'), load(GEO_PATH, '지도 경계 파일', 'json')])
+  .then(([text, geo]) => {
+    const all = parseCsv(text);
+    mapPaths = drawMap(geo);
+    const periods = [...new Set(all.map(r => r.period))].sort();
+    document.getElementById('k-mae-all').textContent = mae(all).toFixed(2);
+    const totalHits = periods.reduce((s, p) => s + hits(all.filter(r => r.period === p)), 0);
+    document.getElementById('k-hit-all').textContent = `${totalHits} / ${periods.length * 5}`;
+    const box = document.getElementById('months');
+    periods.forEach(p => {
+      const b = document.createElement('button');
+      b.dataset.p = p;
+      b.textContent = monthLabel(p);
+      b.onclick = () => render(all, p);
+      box.append(b);
+    });
+    render(all, periods[0]);
+  })
+  .catch(err => {
+    const div = document.createElement('div');
+    div.className = 'error';
+    div.textContent = `${err.message}. 파일을 직접 열었다면 로컬 서버(python3 -m http.server)로 열어 주세요.`;
+    document.querySelector('main').prepend(div);
+  });
+</script>
+</body>
+</html>
