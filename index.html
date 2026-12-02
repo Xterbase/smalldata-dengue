@@ -43,12 +43,22 @@
   .map-section { margin-bottom:16px; }
   #map { width:100%; height:auto; display:block; }
   #map path { stroke:#fff; stroke-width:0.6; }
-  #map path.top { stroke:#d9480f; stroke-width:2.2; }
+  #pulses { pointer-events:none; }
+  #pulses .dot { fill:#e03131; stroke:#fff; stroke-width:1.5; }
+  #pulses .ring { fill:rgba(224,49,49,.18); stroke:#e03131; stroke-width:2; vector-effect:non-scaling-stroke;
+    transform-box:fill-box; transform-origin:center; animation:ripple var(--dur) ease-out infinite; opacity:0; }
+  @keyframes ripple { from { transform:scale(.08); opacity:.9; } to { transform:scale(1); opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { #pulses .ring { animation:none; opacity:.35; transform:scale(.6); } }
+  .tip { position:fixed; z-index:10; pointer-events:none; background:#fff; border:1px solid var(--line); border-radius:8px;
+    box-shadow:0 4px 14px rgba(0,0,0,.15); padding:10px 12px; font-size:13px; line-height:1.6; min-width:170px; display:none; }
+  .tip b { font-size:14px; }
+  .tip .prov { color:var(--muted); font-size:12px; }
+  .tip .rank1 { color:#e03131; font-weight:700; }
   #map path:hover { stroke:#222; stroke-width:1.5; }
   .map-legend { display:flex; flex-wrap:wrap; gap:12px; align-items:center; font-size:12px; color:var(--muted); margin-top:8px; }
   .map-legend span { display:inline-flex; align-items:center; gap:4px; }
   .map-legend i { width:14px; height:14px; border-radius:2px; display:inline-block; }
-  .map-legend i.top { background:#fff; border:2px solid #d9480f; }
+  .map-legend i.top { background:#e03131; border-radius:50%; width:10px; height:10px; box-shadow:0 0 0 4px rgba(224,49,49,.25); }
   .error { background:#fde8e8; color:#a12; padding:12px; border-radius:8px; }
   @media (max-width:900px) { .grid { grid-template-columns:1fr; } .kpis { grid-template-columns:repeat(2,1fr); } }
 </style>
@@ -70,6 +80,7 @@
     <h2>지역별 예상 건수 지도</h2>
     <svg id="map" role="img" aria-label="네팔 77개 지역의 예상 신고 건수 지도"></svg>
     <div class="map-legend" id="map-legend"></div>
+    <div class="tip" id="tip" role="tooltip"></div>
   </section>
   <div class="grid">
     <section>
@@ -126,10 +137,33 @@ function drawMap(geo) {
       'M' + ring.map(([x, y]) => `${((x - x0) * k * s).toFixed(1)},${((y1 - y) * s).toFixed(1)}`).join('L') + 'Z')).join('');
     const p = document.createElementNS(SVG_NS, 'path');
     p.setAttribute('d', d);
-    p.append(document.createElementNS(SVG_NS, 'title'));
+    p.center = centroid(f.geometry.coordinates.map(poly => poly[0].map(([x, y]) => [(x - x0) * k * s, (y1 - y) * s])));
     svg.append(p);
     paths.set(keyOf(f.properties.province, f.properties.district), p);
   }
+  const g = document.createElementNS(SVG_NS, 'g');
+  g.id = 'pulses';
+  svg.append(g);
+  const tip = document.getElementById('tip');
+  const show = e => {
+    const r = e.target.row;
+    if (!r) { tip.style.display = 'none'; return; }
+    tip.innerHTML = '';
+    const line = (text, cls) => { const d = document.createElement('div'); d.textContent = text; if (cls) d.className = cls; tip.append(d); };
+    const b = document.createElement('b'); b.textContent = r.district; tip.append(b);
+    line(`${r.province} 주`, 'prov');
+    line(`예상 ${fmt(r.predicted_cases)}건 · 예측 ${r.predicted_rank}위`, r.predicted_rank <= 5 ? 'rank1' : '');
+    line(`실제 ${fmt(r.actual_cases)}건 · 실제 ${r.actual_rank}위`);
+    tip.style.display = 'block';
+    const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+    const y = e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 10 : e.clientY + 14;
+    tip.style.left = `${x}px`; tip.style.top = `${y}px`;
+  };
+  svg.addEventListener('pointermove', show);
+  svg.addEventListener('pointerdown', show);
+  const hide = () => { tip.style.display = 'none'; };
+  svg.addEventListener('pointerleave', hide);
+  addEventListener('scroll', hide, { passive: true });
   const legend = document.getElementById('map-legend');
   legend.append('예상 건수:');
   BINS.forEach((b, i) => {
@@ -142,7 +176,7 @@ function drawMap(geo) {
   const top = document.createElement('span');
   const tsw = document.createElement('i');
   tsw.className = 'top';
-  top.append(tsw, '예측 상위 5곳');
+  top.append(tsw, '예측 상위 5곳 (순위가 높을수록 파장이 큼)');
   legend.append(top);
   return paths;
 }
@@ -152,11 +186,43 @@ function colorMap(paths, rows) {
     const p = paths.get(keyOf(r.province, r.district));
     if (!p) continue;
     p.setAttribute('fill', COLORS[binOf(r.predicted_cases)]);
-    p.classList.toggle('top', r.predicted_rank <= 5);
-    p.firstChild.textContent = `${r.district} (${r.province})\n예상 ${fmt(r.predicted_cases)}건 · 예측 ${r.predicted_rank}위\n실제 ${fmt(r.actual_cases)}건 · 실제 ${r.actual_rank}위`;
+    p.row = r;
   }
-  // draw top-5 outlines last so neighbours do not cover them
-  for (const p of paths.values()) if (p.classList.contains('top')) p.parentNode.append(p);
+  const g = document.getElementById('pulses');
+  g.replaceChildren();
+  // rank 1 draws last (on top) and has the widest, slowest ripple
+  rows.filter(r => r.predicted_rank <= 5).sort((a, b) => b.predicted_rank - a.predicted_rank).forEach(r => {
+    const [cx, cy] = paths.get(keyOf(r.province, r.district)).center;
+    const rank = r.predicted_rank, R = 90 - (rank - 1) * 16, dur = 2.6 - (rank - 1) * 0.25;
+    for (let i = 0; i < 3; i++) {
+      const c = circle(cx, cy, R, 'ring');
+      c.style.setProperty('--dur', `${dur}s`);
+      c.style.animationDelay = `${(i * dur) / 3}s`;
+      g.append(c);
+    }
+    g.append(circle(cx, cy, 7 - (rank - 1) * 0.8, 'dot'));
+  });
+}
+
+function circle(cx, cy, r, cls) {
+  const c = document.createElementNS(SVG_NS, 'circle');
+  c.setAttribute('cx', cx.toFixed(1)); c.setAttribute('cy', cy.toFixed(1)); c.setAttribute('r', r);
+  c.setAttribute('class', cls);
+  return c;
+}
+
+// area-weighted centroid of the largest ring (shoelace); rings are already in screen coords
+function centroid(rings) {
+  let best = null;
+  for (const ring of rings) {
+    let a = 0, x = 0, y = 0;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const cr = ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
+      a += cr; x += (ring[j][0] + ring[i][0]) * cr; y += (ring[j][1] + ring[i][1]) * cr;
+    }
+    if (!best || Math.abs(a) > Math.abs(best.a)) best = { a, c: [x / (3 * a), y / (3 * a)] };
+  }
+  return best.c;
 }
 
 let mapPaths = null;
