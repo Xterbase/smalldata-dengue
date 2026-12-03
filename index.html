@@ -15,10 +15,11 @@
   .months { display:flex; gap:8px; margin-bottom:20px; }
   .months button { border:1px solid var(--blue); background:#fff; color:var(--blue); padding:8px 18px; border-radius:999px; font-size:15px; cursor:pointer; }
   .months button[aria-pressed="true"] { background:var(--blue); color:#fff; }
-  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:20px; }
-  .kpi { background:#fff; border-radius:12px; padding:16px; }
-  .kpi .label { font-size:13px; color:var(--muted); }
-  .kpi .value { font-size:28px; font-weight:700; color:var(--blue); margin-top:4px; }
+  .overview { display:grid; grid-template-columns:220px 1fr 220px; gap:16px; margin-bottom:16px; }
+  .kpi-col { display:flex; flex-direction:column; gap:16px; }
+  .kpi { flex:1; background:#fff; border-radius:12px; padding:20px; display:flex; flex-direction:column; justify-content:center; }
+  .kpi .label { font-size:14px; color:var(--muted); }
+  .kpi .value { font-size:40px; font-weight:700; color:var(--blue); margin:6px 0 4px; }
   .kpi .note { font-size:12px; color:var(--muted); }
   .grid { display:grid; grid-template-columns: 360px 1fr; gap:16px; }
   section { background:#fff; border-radius:12px; padding:18px; }
@@ -40,12 +41,12 @@
   .bar .act { position:absolute; top:-3px; bottom:-3px; width:2px; background:#e07a1f; }
   .limits { margin-top:16px; font-size:13px; color:#444; line-height:1.7; }
   .limits ul { margin:6px 0 0; padding-left:18px; }
-  .map-section { margin-bottom:16px; }
   #map { width:100%; height:auto; display:block; }
-  #map path { stroke:#fff; stroke-width:0.6; }
+  #map path { stroke:#fff; stroke-width:0.6; transform-box:fill-box; transform-origin:center; transition:transform .15s ease; }
+  #map path.hover { transform:scale(1.12); stroke:#222; stroke-width:1.2; filter:drop-shadow(0 3px 6px rgba(0,0,0,.35)); }
   #pulses { pointer-events:none; }
-  #pulses .dot { fill:#e03131; stroke:#fff; stroke-width:1.5; }
-  #pulses .ring { fill:rgba(224,49,49,.18); stroke:#e03131; stroke-width:2; vector-effect:non-scaling-stroke;
+  #pulses .dot { fill:var(--c); stroke:#fff; stroke-width:1.2; }
+  #pulses .ring { fill:var(--c); fill-opacity:.15; stroke:var(--c); stroke-width:2; vector-effect:non-scaling-stroke;
     transform-box:fill-box; transform-origin:center; animation:ripple var(--dur) ease-out infinite; opacity:0; }
   @keyframes ripple { from { transform:scale(.08); opacity:.9; } to { transform:scale(1); opacity:0; } }
   @media (prefers-reduced-motion: reduce) { #pulses .ring { animation:none; opacity:.35; transform:scale(.6); } }
@@ -54,13 +55,12 @@
   .tip b { font-size:14px; }
   .tip .prov { color:var(--muted); font-size:12px; }
   .tip .rank1 { color:#e03131; font-weight:700; }
-  #map path:hover { stroke:#222; stroke-width:1.5; }
   .map-legend { display:flex; flex-wrap:wrap; gap:12px; align-items:center; font-size:12px; color:var(--muted); margin-top:8px; }
   .map-legend span { display:inline-flex; align-items:center; gap:4px; }
   .map-legend i { width:14px; height:14px; border-radius:2px; display:inline-block; }
-  .map-legend i.top { background:#e03131; border-radius:50%; width:10px; height:10px; box-shadow:0 0 0 4px rgba(224,49,49,.25); }
+  .map-legend i.dot { border-radius:50%; width:10px; height:10px; margin-left:-2px; }
   .error { background:#fde8e8; color:#a12; padding:12px; border-radius:8px; }
-  @media (max-width:900px) { .grid { grid-template-columns:1fr; } .kpis { grid-template-columns:repeat(2,1fr); } }
+  @media (max-width:900px) { .grid { grid-template-columns:1fr; } .overview { grid-template-columns:1fr 1fr; } .map-section { grid-column:1/-1; order:-1; } }
 </style>
 </head>
 <body>
@@ -70,11 +70,10 @@
 </header>
 <main>
   <div class="months" id="months" role="group" aria-label="월 선택"></div>
-  <div class="kpis">
+  <div class="overview">
+  <div class="kpi-col">
     <div class="kpi"><div class="label">이번 달 평균 절대 오차</div><div class="value" id="k-mae">-</div><div class="note">77개 지역 평균, 건</div></div>
     <div class="kpi"><div class="label">이번 달 상위 5곳 적중</div><div class="value" id="k-hit">-</div><div class="note">예측 상위 5곳 중 실제 상위 5곳</div></div>
-    <div class="kpi"><div class="label">4개월 평균 절대 오차</div><div class="value" id="k-mae-all">-</div><div class="note">308행 전체, 건</div></div>
-    <div class="kpi"><div class="label">4개월 상위 5곳 적중</div><div class="value" id="k-hit-all">-</div><div class="note">월별 5자리 × 4개월</div></div>
   </div>
   <section class="map-section">
     <h2>지역별 예상 건수 지도</h2>
@@ -82,6 +81,11 @@
     <div class="map-legend" id="map-legend"></div>
     <div class="tip" id="tip" role="tooltip"></div>
   </section>
+  <div class="kpi-col">
+    <div class="kpi"><div class="label">4개월 평균 절대 오차</div><div class="value" id="k-mae-all">-</div><div class="note">308행 전체, 건</div></div>
+    <div class="kpi"><div class="label">4개월 상위 5곳 적중</div><div class="value" id="k-hit-all">-</div><div class="note">월별 5자리 × 4개월</div></div>
+  </div>
+  </div>
   <div class="grid">
     <section>
       <h2>상위 5곳 비교</h2>
@@ -117,6 +121,9 @@ const GEO_PATH = './data/nepal_districts.geojson';
 // fixed bins so colours mean the same count in every month
 const BINS = [0, 5, 10, 20, 50, 100];
 const COLORS = ['#eef2f9', '#c9d7ee', '#9db6df', '#6b90cb', '#3f6bb5', '#1f4689'];
+// ripple colour and max radius (viewBox units) per bin, same order as BINS
+const PULSE = ['#ffe066', '#fcc419', '#ffa94d', '#fd7e14', '#f03e3e', '#e60000'];
+const PULSE_R = [14, 22, 32, 46, 64, 88];
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const binOf = v => BINS.filter(b => v >= b).length - 1;
 const keyOf = (province, district) => `${province}|${district}`;
@@ -145,9 +152,17 @@ function drawMap(geo) {
   g.id = 'pulses';
   svg.append(g);
   const tip = document.getElementById('tip');
+  let hovered = null;
+  const unhover = () => { hovered?.classList.remove('hover'); hovered = null; };
   const show = e => {
     const r = e.target.row;
-    if (!r) { tip.style.display = 'none'; return; }
+    if (!r) { tip.style.display = 'none'; unhover(); return; }
+    if (e.target !== hovered) {
+      unhover();
+      hovered = e.target;
+      hovered.classList.add('hover');
+      svg.insertBefore(hovered, g); // raise above neighbours, keep ripples on top
+    }
     tip.innerHTML = '';
     const line = (text, cls) => { const d = document.createElement('div'); d.textContent = text; if (cls) d.className = cls; tip.append(d); };
     const b = document.createElement('b'); b.textContent = r.district; tip.append(b);
@@ -161,7 +176,7 @@ function drawMap(geo) {
   };
   svg.addEventListener('pointermove', show);
   svg.addEventListener('pointerdown', show);
-  const hide = () => { tip.style.display = 'none'; };
+  const hide = () => { tip.style.display = 'none'; unhover(); };
   svg.addEventListener('pointerleave', hide);
   addEventListener('scroll', hide, { passive: true });
   const legend = document.getElementById('map-legend');
@@ -170,14 +185,13 @@ function drawMap(geo) {
     const span = document.createElement('span');
     const sw = document.createElement('i');
     sw.style.background = COLORS[i];
-    span.append(sw, i === BINS.length - 1 ? `${b}+` : `${b}~${BINS[i + 1] - 1}`);
+    const dot = document.createElement('i');
+    dot.className = 'dot';
+    dot.style.background = PULSE[i];
+    span.append(sw, dot, i === BINS.length - 1 ? `${b}+` : `${b}~${BINS[i + 1] - 1}`);
     legend.append(span);
   });
-  const top = document.createElement('span');
-  const tsw = document.createElement('i');
-  tsw.className = 'top';
-  top.append(tsw, '예측 상위 5곳 (순위가 높을수록 파장이 큼)');
-  legend.append(top);
+  legend.append('(점·파장 색은 구간을 나타내며, 건수가 많을수록 파장이 큼)');
   return paths;
 }
 
@@ -191,16 +205,21 @@ function colorMap(paths, rows) {
   const g = document.getElementById('pulses');
   g.replaceChildren();
   // rank 1 draws last (on top) and has the widest, slowest ripple
-  rows.filter(r => r.predicted_rank <= 5).sort((a, b) => b.predicted_rank - a.predicted_rank).forEach(r => {
-    const [cx, cy] = paths.get(keyOf(r.province, r.district)).center;
-    const rank = r.predicted_rank, R = 90 - (rank - 1) * 16, dur = 2.6 - (rank - 1) * 0.25;
-    for (let i = 0; i < 3; i++) {
-      const c = circle(cx, cy, R, 'ring');
-      c.style.setProperty('--dur', `${dur}s`);
-      c.style.animationDelay = `${(i * dur) / 3}s`;
-      g.append(c);
+  // every district pulses; largest counts draw last so their ripples sit on top
+  [...rows].sort((a, b) => a.predicted_cases - b.predicted_cases).forEach(r => {
+    const p = paths.get(keyOf(r.province, r.district));
+    if (!p) return;
+    const [cx, cy] = p.center, b = binOf(r.predicted_cases), dur = 1.4 + b * 0.25;
+    const pulse = document.createElementNS(SVG_NS, 'g');
+    pulse.style.setProperty('--c', PULSE[b]);
+    pulse.style.setProperty('--dur', `${dur}s`);
+    for (let i = 0; i < 2; i++) {
+      const c = circle(cx, cy, PULSE_R[b], 'ring');
+      c.style.animationDelay = `${(i * dur) / 2}s`;
+      pulse.append(c);
     }
-    g.append(circle(cx, cy, 7 - (rank - 1) * 0.8, 'dot'));
+    pulse.append(circle(cx, cy, 3 + b * 0.8, 'dot'));
+    g.append(pulse);
   });
 }
 
